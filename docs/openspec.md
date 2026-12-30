@@ -5,34 +5,22 @@ when several teams need to agree on a behavior or rollout. For routine work,
 keep using the ticket, application docs and tests. Anyone can read or review
 the plan in Git. Neither the CLI nor a spec is a prerequisite for a PR.
 
-## Enable once in a private workspace
+## Use the included store
 
-Stores is a beta feature in the pinned release. This kit ships with
-`openspec.enabled` set to `false` in [workspace.json](../workspace.json).
-Omitting the block also disables it. To opt in, set the flag to `true` and
-choose a stable `storeId` for the client, for example `library-platform`.
-Keep client plans inside the client's private copy of the kit.
+Stores is a beta feature in the pinned release. This checkout already enables
+the `ai-workspace-kit` store in [workspace.json](../workspace.json). Start with
+the [current spec](../planning/openspec/specs/cross-repository-planning/spec.md)
+or the [archived change](../planning/openspec/changes/archive/2026-12-30-enable-shared-planning/proposal.md)
+that introduced it. There is no setup step for individual applications.
 
-With the workspace's Node.js 24+ runtime, run these commands from its root.
-
-```powershell
-npm ci --prefix integrations/openspec --ignore-scripts
-node ./integrations/openspec setup
-```
-
-Commit `workspace.json` and `planning/` together. Setup creates the store
-only in a new `planning/` directory. It shares the workspace's Git history.
-Keeping it alongside `apps/` prevents an application from discovering the
-store as an ancestor project. No application files or APM settings change.
-
-## Join an existing store
-
-Pull the workspace branch with the plan. Only CLI users need to install OpenSpec.
+Only CLI users need the following commands. Run them from the workspace root
+with Node.js 24+ after pulling the branch with the plan.
 
 ```powershell
 npm ci --prefix integrations/openspec --ignore-scripts
 node ./integrations/openspec list
 node ./integrations/openspec list --specs
+node ./integrations/openspec list --archived
 ```
 
 The launcher registers the checkout under `.artifacts/openspec/` and passes
@@ -41,6 +29,13 @@ telemetry and update checks, and refuses a mismatched store ID or CLI version.
 If OpenSpec suggests a command, replace `openspec` with
 `node ./integrations/openspec` and omit `--store <id>`. From an application
 checkout use `node ../../integrations/openspec list`. Git sync is manual.
+
+The store shares the workspace's Git history. Keeping `planning/` alongside
+`apps/` prevents an application from discovering it as an ancestor project.
+No application files or APM settings change. For a client, use a private
+copy and give it a stable ID in both `workspace.json` and
+[`planning/.openspec-store/store.yaml`](../planning/.openspec-store/store.yaml)
+before first use. Never put client plans in the public kit.
 
 ## One change, several PRs
 

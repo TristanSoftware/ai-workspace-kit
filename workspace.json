@@ -1,7 +1,7 @@
 {
   "version": 2,
   "openspec": {
-    "enabled": false,
+    "enabled": true,
     "storeId": "ai-workspace-kit"
   },
   "applications": [
