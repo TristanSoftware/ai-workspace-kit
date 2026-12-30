@@ -8,6 +8,9 @@ description: Answer code questions, debug, review or implement a change in one a
 1. Start in the requested repository. If starting from the workspace, resolve
    its path in `workspace.json`. Read `docs/README.md` and just the relevant
    business module. Follow its entry points, rules and test instructions.
+   If the task links an OpenSpec change, read the relevant Markdown when
+   available. No CLI is required. Flag missing context and keep working from
+   the ticket, application contracts and tests.
 2. If the file is already known, open it directly. Otherwise use a narrow lookup
    if the parent workspace is available. From `apps/<id>`, the workspace is
    two levels up. Run the example from the workspace root with the actual ID,

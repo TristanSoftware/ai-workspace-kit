@@ -180,7 +180,13 @@ try {
     Write-Utf8 $appDoc "Keep team documentation`n"
     Invoke-Logged 'git' @('-C',$app1,'checkout','-b','test-keep-branch') $fixture $gitLog
     $before = Get-RepositoryState $app1
+    # Even an opted-in workspace must support normal setup without the CLI.
+    $manifest.openspec = @{ enabled=$true; storeId='test-team' }
+    Write-JsonFile (Join-Path $root 'workspace.json') $manifest
     & $init -WorkspaceRoot $root -InstallDocumentation | Out-Null
+    foreach ($path in @('planning', '.artifacts/openspec', 'apps/app1/openspec')) {
+        Assert-True (-not (Test-Path (Join-Path $root $path))) "Setup leaves $path absent."
+    }
     Assert-True (([IO.File]::ReadAllText($appDoc)) -eq "Keep team documentation`n") 'Existing documentation is preserved.'
     Assert-True ((Get-RepositoryState $app1).revision -eq $before.revision) 'Repeated init does not change HEAD.'
     $branch = & git -C $app1 branch --show-current
