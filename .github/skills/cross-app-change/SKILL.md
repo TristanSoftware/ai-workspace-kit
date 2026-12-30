@@ -9,6 +9,12 @@ Begin with the requested applications in `workspace.json`. Read their
 `docs/README.md` and relevant modules. Follow only dependencies that affect
 the task. In a checkout under `apps/<id>`, the workspace root is two levels up.
 
+When the task names an OpenSpec change, read its relevant Markdown under
+`planning/openspec/changes/<id>/` in the workspace or use the supplied link.
+Check the shared scenarios and rollout against the requested apps. If the
+plan is unavailable, flag the gap and continue with the ticket and contracts.
+Do not require the CLI, start a change or archive one during coding.
+
 Choose the direction that answers the question. Use incoming for consumers
 of a changed API and outgoing for services used by a caller. From the workspace
 root, query existing results only when useful.

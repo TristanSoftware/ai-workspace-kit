@@ -1,5 +1,9 @@
 {
   "version": 2,
+  "openspec": {
+    "enabled": false,
+    "storeId": "ai-workspace-kit"
+  },
   "applications": [
     {
       "id": "portal",

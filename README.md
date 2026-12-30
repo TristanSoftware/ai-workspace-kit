@@ -71,6 +71,11 @@ runtime communication. Review changes to business rules and contracts with
 the code. See [application layout](docs/structure.md) and
 [LikeC4 dependencies](docs/dependencies.md).
 
+For a feature that needs a shared agreement across repositories, the kit
+supports [OpenSpec Stores](docs/openspec.md). **Disabled by default.** Setup,
+coding, maintenance and CI all work without OpenSpec. A ticket or PR can link
+to the shared Markdown for teammates who don't use the CLI.
+
 ## Setup
 
 ### Import existing checkouts
@@ -182,6 +187,7 @@ artifact publication is enabled.
 ai-workspace-kit/
 ├── workspace.json, ai-workspace-kit.code-workspace
 ├── .github/skills/               # Shared procedures, scripts and templates
+├── integrations/openspec/       # Optional planning CLI and separate lockfile
 ├── docs/
 │   ├── ai/vs2022-bridge.md       # Compatibility guide
 │   ├── architecture/*.c4         # Shared vocabulary and system views
