@@ -1,0 +1,11 @@
+schema: spec-driven
+context: |
+  This store holds shared plans for independent repositories in one workspace.
+  Write in English. Link to producer contracts, consumer LikeC4 declarations
+  and existing workflow notes. Each team chooses its own implementation.
+rules:
+  proposal:
+    - Name the affected workspace application IDs or identify a kit-only change.
+    - Link the ticket when available and describe the shared outcome.
+  tasks:
+    - Include a cross-application check and rollout order when relevant.
