@@ -1,0 +1,3 @@
+// Declare shared external systems here; application-owned resources stay in their repo.
+model {
+}

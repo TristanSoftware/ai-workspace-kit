@@ -1,0 +1,8 @@
+name: "{{APP_ID}}"
+version: 0.1.0
+targets:
+  - copilot
+dependencies:
+  apm:
+    - ../../.github/skills/code-context
+    - ../../.github/skills/cross-app-change

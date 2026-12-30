@@ -1,0 +1,11 @@
+{
+  "dotnet": {
+    "enabled": true,
+    "projects": [],
+    "configuration": "Debug",
+    "frameworks": [],
+    "msbuild": "dotnet"
+  },
+  "angular": [],
+  "cpp": []
+}

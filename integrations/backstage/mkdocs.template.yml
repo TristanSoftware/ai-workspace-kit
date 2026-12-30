@@ -1,0 +1,9 @@
+# Optional: copy to the application root as mkdocs.yml.
+site_name: app-id
+docs_dir: docs
+nav:
+  - Overview: README.md
+  - Architecture: architecture/overview.md
+  - Contracts: contracts/README.md
+plugins:
+  - techdocs-core

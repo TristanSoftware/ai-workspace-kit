@@ -1,0 +1,5 @@
+{
+  "files.exclude": { "apps": true },
+  "search.exclude": { "apps": true, ".artifacts": true },
+  "files.watcherExclude": { "**/bin/**": true, "**/obj/**": true }
+}

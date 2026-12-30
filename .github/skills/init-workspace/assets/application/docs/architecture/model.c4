@@ -1,0 +1,9 @@
+// The workspace generates the application root from workspace.json.
+// Add components and owned resources under this root; outgoing relationships belong here.
+model {
+  extend {{APP_ID}} {
+    metadata {
+      reviewStatus 'unreviewed'
+    }
+  }
+}

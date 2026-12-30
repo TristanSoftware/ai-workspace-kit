@@ -1,0 +1,35 @@
+name: Workspace checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install Doxygen for the C++ fixture
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y doxygen
+      - name: Restore locked workspace tools
+        shell: pwsh
+        run: ./tools/Install-Tooling.ps1 -Node -DotNet
+      - name: Test temporary repositories and native exports
+        shell: pwsh
+        run: ./tests/Test-Workspace.ps1 -Architecture -Angular -Integration -Framework net10.0 -Cpp:$IsLinux

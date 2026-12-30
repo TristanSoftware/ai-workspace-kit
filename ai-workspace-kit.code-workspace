@@ -1,0 +1,146 @@
+{
+  "folders": [
+    {
+      "name": "workspace",
+      "path": "."
+    },
+    {
+      "name": "portal",
+      "path": "apps/portal"
+    },
+    {
+      "name": "catalog-api",
+      "path": "apps/catalog-api"
+    },
+    {
+      "name": "search-api",
+      "path": "apps/search-api"
+    },
+    {
+      "name": "indexing-worker",
+      "path": "apps/indexing-worker"
+    },
+    {
+      "name": "document-reader",
+      "path": "apps/document-reader"
+    }
+  ],
+  "settings": {
+    "search.exclude": {
+      "**/bin": true,
+      "**/obj": true,
+      "**/.artifacts": true
+    }
+  },
+  "extensions": {
+    "recommendations": [
+      "ms-dotnettools.csharp",
+      "ms-dotnettools.csdevkit",
+      "GitHub.copilot"
+    ]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "Coding - Find symbols",
+        "type": "process",
+        "command": "pwsh",
+        "args": [
+          "-NoProfile",
+          "-File",
+          "${workspaceFolder:workspace}/tools/Find-ApplicationContext.ps1",
+          "-Application",
+          "${input:app}",
+          "-Engine",
+          "${input:engine}",
+          "-Pattern",
+          "*${input:symbol}*",
+          "-Limit",
+          "5"
+        ],
+        "problemMatcher": []
+      },
+      {
+        "label": "Coding - Find dependencies",
+        "type": "process",
+        "command": "pwsh",
+        "args": [
+          "-NoProfile",
+          "-File",
+          "${workspaceFolder:workspace}/tools/Find-SystemContext.ps1",
+          "-Application",
+          "${input:app}",
+          "-Limit",
+          "5"
+        ],
+        "problemMatcher": []
+      },
+      {
+        "label": "Setup - Initialize workspace",
+        "type": "process",
+        "command": "pwsh",
+        "args": [
+          "-NoProfile",
+          "-File",
+          "${workspaceFolder:workspace}/.github/skills/init-workspace/scripts/Initialize-Workspace.ps1",
+          "-InstallDocumentation"
+        ],
+        "problemMatcher": []
+      },
+      {
+        "label": "Maintenance - Refresh one application and map",
+        "type": "process",
+        "command": "pwsh",
+        "args": [
+          "-NoProfile",
+          "-File",
+          "${workspaceFolder:workspace}/tools/Update-Knowledge.ps1",
+          "-Application",
+          "${input:app}"
+        ],
+        "problemMatcher": []
+      },
+      {
+        "label": "Maintenance - Refresh map only",
+        "type": "process",
+        "command": "pwsh",
+        "args": [
+          "-NoProfile",
+          "-File",
+          "${workspaceFolder:workspace}/tools/Export-SystemMap.ps1"
+        ],
+        "problemMatcher": []
+      }
+    ],
+    "inputs": [
+      {
+        "id": "app",
+        "type": "pickString",
+        "description": "Application",
+        "options": [
+          "portal",
+          "catalog-api",
+          "search-api",
+          "indexing-worker",
+          "document-reader"
+        ]
+      },
+      {
+        "id": "engine",
+        "type": "pickString",
+        "description": "Index",
+        "options": [
+          "dotnet",
+          "angular",
+          "cpp"
+        ]
+      },
+      {
+        "id": "symbol",
+        "type": "promptString",
+        "description": "Symbol or file name"
+      }
+    ]
+  }
+}

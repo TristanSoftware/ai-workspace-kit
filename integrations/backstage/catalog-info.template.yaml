@@ -1,0 +1,14 @@
+# Optional: copy to an application root and replace app-id and the owner.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: app-id
+  description: Application to describe
+  annotations:
+    backstage.io/techdocs-ref: dir:.
+spec:
+  type: service
+  lifecycle: experimental
+  owner: group:default/team-name
+# Architecture relationships remain in docs/architecture/model.c4.
+# Publish derived relations only after choosing the portal integration.

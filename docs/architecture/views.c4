@@ -1,0 +1,6 @@
+views {
+  view landscape {
+    title 'Applications and shared resources'
+    include *
+  }
+}

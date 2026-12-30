@@ -1,0 +1,13 @@
+specification {
+  element application
+  element component
+  element database
+  element external
+  element queue
+  relationship http
+  relationship grpc
+  relationship event
+  relationship data
+  relationship file
+  relationship build
+}

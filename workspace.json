@@ -1,0 +1,35 @@
+{
+  "version": 2,
+  "applications": [
+    {
+      "id": "portal",
+      "path": "apps/portal",
+      "remote": "https://example.invalid/team/portal.git",
+      "enabled": false
+    },
+    {
+      "id": "catalog-api",
+      "path": "apps/catalog-api",
+      "remote": "https://example.invalid/team/catalog-api.git",
+      "enabled": false
+    },
+    {
+      "id": "search-api",
+      "path": "apps/search-api",
+      "remote": "https://example.invalid/team/search-api.git",
+      "enabled": false
+    },
+    {
+      "id": "indexing-worker",
+      "path": "apps/indexing-worker",
+      "remote": "https://example.invalid/team/indexing-worker.git",
+      "enabled": false
+    },
+    {
+      "id": "document-reader",
+      "path": "apps/document-reader",
+      "remote": "https://example.invalid/team/document-reader.git",
+      "enabled": false
+    }
+  ]
+}
