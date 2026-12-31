@@ -1,0 +1,5 @@
+INPUT            = src/native-client/src src/native-client/include
+INCLUDE_PATH     = src/native-client/include
+FILE_PATTERNS    = *.c *.cc *.cpp *.cxx *.h *.hh *.hpp *.hxx
+RECURSIVE        = YES
+EXCLUDE_PATTERNS = */build/* */third_party/*

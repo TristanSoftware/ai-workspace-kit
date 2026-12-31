@@ -1,0 +1,5 @@
+INPUT            = src/native-worker/src src/native-worker/include
+INCLUDE_PATH     = src/native-worker/include
+FILE_PATTERNS    = *.c *.cc *.cpp *.cxx *.h *.hh *.hpp *.hxx
+RECURSIVE        = YES
+EXCLUDE_PATTERNS = */build/* */third_party/*

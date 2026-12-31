@@ -1,0 +1,24 @@
+{
+  "dotnet": {
+    "enabled": true,
+    "projects": [
+      "src/DesktopApp/DesktopApp.csproj",
+      "src/Orders.Service/Orders.Service.csproj",
+      "src/Orders.Contracts/Orders.Contracts.csproj"
+    ],
+    "configuration": "Debug",
+    "frameworks": [],
+    "msbuild": "visualstudio"
+  },
+  "angular": [],
+  "cpp": [
+    {
+      "id": "native-client",
+      "doxyfile": "docs/analysis/Doxyfile.native-client"
+    },
+    {
+      "id": "native-worker",
+      "doxyfile": "docs/analysis/Doxyfile.native-worker"
+    }
+  ]
+}
