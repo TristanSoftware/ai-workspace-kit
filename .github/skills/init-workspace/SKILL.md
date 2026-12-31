@@ -1,12 +1,48 @@
 ---
 name: init-workspace
-description: Explicit setup only. Initialize the multi-repository workspace or add an application by cloning or moving an existing checkout, with optional templates and APM coding skills.
+description: Explicit setup only. Import existing Git checkouts from a JSON list, initialize the workspace or add one application by cloning or moving a checkout. Optionally install templates and APM coding skills.
 ---
 
 # Initialize the workspace
 
-From the directory containing `workspace.json`, check the application ID, URL
-and enabled flag. For a new checkout run the initialization script.
+Run setup from the directory containing `workspace.json`. Only move checkouts
+when the user explicitly requests relocation. Close Visual Studio, terminals in
+those directories and processes using the checkouts. Preview moves first.
+Remove `-WhatIf` to perform the requested moves.
+
+## Import a list of existing checkouts
+
+Copy `apps.example.json` to `apps.local.json`. Use a JSON array with one or more
+paths, absolute or relative to that file. Use an object with an explicit ID if
+two repositories would get the same name.
+
+```json
+[
+  "C:/Dev/backend",
+  "../my-web-checkout",
+  { "path": "C:/Dev/other/backend", "id": "other-backend" }
+]
+```
+
+```powershell
+& ./.github/skills/init-workspace/scripts/Initialize-Workspace.ps1 -ImportFile ./apps.local.json -WhatIf
+```
+
+Each checkout needs one local `origin` URL. Setup strips the trailing slash
+and `.git`, lowercases the last segment and replaces punctuation with hyphens.
+Numeric names receive an `app-` prefix. Check the preview for conflicts and
+keep credentials out of the shared manifest. Use an ignored `*.local.json`
+file for machine-specific paths.
+
+Import validates all moves, relocates checkouts to `apps/<id>` and merges
+enabled entries into `workspace.json`. Matching disabled examples can be
+replaced. Checkouts already at their destination stay there. Only listed
+checkouts receive optional setup. Omit `-Application`, `-ExistingPath` and
+`-PrepareOnly` when importing.
+
+## Clone configured applications
+
+Check the application ID, URL and enabled flag in `workspace.json`.
 
 ```powershell
 & ./.github/skills/init-workspace/scripts/Initialize-Workspace.ps1 -Application catalog-api -InstallDocumentation
@@ -20,18 +56,18 @@ runs `git pull` or `git commit`.
 
 ## Reuse a local checkout
 
-Only move a checkout when the user explicitly requests relocation. Close
-Visual Studio, terminals in that directory and processes using the checkout.
-Run a preview first. Remove `-WhatIf` to perform the requested move.
+For one application already registered and enabled, use a matching `origin`.
 
 ```powershell
 & ./.github/skills/init-workspace/scripts/Initialize-Workspace.ps1 -Application catalog-api -ExistingPath 'C:\Dev\catalog-api' -WhatIf
 ```
 
-Use one enabled application with a matching `origin`, an independent Git
-directory, no linked worktrees and an empty or absent destination on the same
-volume. Setup checks Git lock files and tries to open local `.vs` files
-exclusively. These checks cannot detect every process or unsaved editor buffer.
+## Checks for all moves
+
+Use independent Git directories, no linked worktrees and empty or absent
+destinations on the same volume. Setup checks Git lock files and tries to open
+local `.vs` files exclusively. These checks cannot detect every process or
+unsaved editor buffer.
 Resolve busy files at their source. Never delete locks, stash, clean or reset
 to make a checkout movable. A move alone leaves repository contents intact.
 

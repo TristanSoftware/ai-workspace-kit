@@ -162,7 +162,10 @@ try {
     Remove-Item -LiteralPath $occupied
     & $init @move -WhatIf | Out-Null
     Assert-True ((Test-AppRepository $incoming) -and -not (Test-AppRepository $moved)) 'A move preview leaves the checkout in place.'
+    Invoke-Logged 'git' @('-C',$incoming,'config','--add','remote.origin.url',$remote) $fixture $gitLog
     & $init @move | Out-Null
+    Assert-True (@(& git -C $moved config --get-all remote.origin.url).Count -eq 2) 'A configured single move preserves existing Git origin settings.'
+    Invoke-Logged 'git' @('-C',$moved,'config','--replace-all','remote.origin.url',$remote) $fixture $gitLog
     Assert-True ((Test-AppRepository $moved) -and -not (Test-Path $incoming)) 'The original directory moves into the workspace.'
     Assert-True ((& git -C $moved branch --show-current) -eq 'work-in-progress') 'Moving preserves the branch.'
     Assert-True ((& git -C $moved show ':README.md') -eq 'staged' -and [IO.File]::ReadAllText((Join-Path $moved 'README.md')) -eq 'unstaged') 'Staged and unstaged changes both survive.'
@@ -199,6 +202,114 @@ try {
     $missingMap = & (Join-Path $source 'tools/Find-SystemContext.ps1') -WorkspaceRoot $root -Application app1
     Assert-True ($missingCode -match 'source and tests' -and $missingMap -match 'consumer' -and $missingMap -notmatch 'Export-SystemMap') 'Missing indexes point to direct inspection.'
     Assert-True (-not (Test-Path (Join-Path $root '.artifacts/apps')) -and -not (Test-Path (Join-Path $root '.artifacts/system'))) 'Setup and coding leave generated data absent.'
+
+    # Import from a local list without cloning unrelated entries or editing the real workspace.
+    & {
+        $batchRoot = Join-Path $fixture 'import workspace'
+        [void][IO.Directory]::CreateDirectory($batchRoot)
+        Copy-Item (Join-Path $root 'tools') $batchRoot -Recurse
+        Copy-Item (Join-Path $root 'docs') $batchRoot -Recurse
+        $config = Join-Path $batchRoot 'workspace.json'
+        $editor = Join-Path $batchRoot 'ai-workspace-kit.code-workspace'
+        Write-JsonFile $config @{
+            version=2; openspec=@{enabled=$true; storeId='keep-this'}
+            applications=@(
+                @{id='catalog-api';path='apps/catalog-api';remote='https://example.invalid/team/catalog-api.git';enabled=$false;owner='team'},
+                @{id='unrelated';path='apps/unrelated';remote=$remote;enabled=$true}
+            )
+        }
+        $original = [IO.File]::ReadAllText($config)
+        $list = Join-Path $fixture 'local apps/apps.local.json'
+        $first = Join-Path $fixture 'local apps/renamed checkout'
+        $second = Join-Path $fixture 'other checkout'
+        $https = 'https://git.company.test/team/Catalog.API.git/'
+        $ssh = 'git@git.company.test:team/Search_UI.git'
+        Invoke-Logged 'git' @('clone','--',$remote,$first) $fixture $gitLog
+        Invoke-Logged 'git' @('-C',$first,'remote','set-url','origin',$https) $fixture $gitLog
+        Invoke-Logged 'git' @('-C',$first,'checkout','-b','local-branch') $fixture $gitLog
+        Write-Utf8 (Join-Path $first 'untracked.txt') 'unsaved work'
+        Invoke-Logged 'git' @('init',$second) $fixture $gitLog
+        $catalog = Join-Path $batchRoot 'apps/catalog-api'
+        $search = Join-Path $batchRoot 'apps/search-ui'
+        $importArgs = @{WorkspaceRoot=$batchRoot;ImportFile=$list;NonInteractive=$true}
+        Write-Utf8 $list '[]'
+        Assert-Throws { & $init @importArgs } 'An empty list is rejected.' 'at least one'
+        Assert-Throws { & $init @importArgs -PrepareOnly } 'An import cannot prepare only.' 'without'
+        Assert-Throws { & $init @importArgs -Application unrelated } 'An import selects its own applications.' 'without'
+        Assert-Throws { & $init @importArgs -ExistingPath $first } 'An import cannot take a second source.' 'without'
+        Write-Utf8 $list '[{"path":"renamed checkout","id":"unrelated"}]'
+        Assert-Throws { & $init @importArgs } 'An existing remote cannot be overwritten.' 'different remote'
+        Write-Utf8 $list '[{"path":"renamed checkout","id":"../escape"}]'
+        Assert-Throws { & $init @importArgs } 'Invalid IDs are rejected before resolving destinations.' 'valid application id'
+        Write-Utf8 $list '["renamed checkout",{"path":"renamed checkout/","id":"duplicate"}]'
+        Assert-Throws { & $init @importArgs } 'A folder cannot be moved twice.' 'distinct'
+        Write-JsonFile $list @('renamed checkout', $second)
+        Assert-Throws { & $init @importArgs } 'Every repository must have an origin.' 'one Git origin'
+        Invoke-Logged 'git' @('-C',$second,'remote','add','origin','https://token@git.company.test/team/search.git') $fixture $gitLog
+        Assert-Throws { & $init @importArgs } 'Origins containing credentials stay out of workspace.json.' 'credentials'
+        Invoke-Logged 'git' @('-C',$second,'remote','set-url','origin','git@host:catalog_api.git') $fixture $gitLog
+        Assert-Throws { & $init @importArgs } 'Normalized IDs cannot collide.' 'Duplicate import id'
+        Invoke-Logged 'git' @('-C',$second,'remote','set-url','origin',$ssh) $fixture $gitLog
+        Invoke-Logged 'git' @('-C',$second,'config','--add','remote.origin.url','git@host:other.git') $fixture $gitLog
+        Assert-Throws { & $init @importArgs } 'Automatic import rejects ambiguous Git origins.' 'one Git origin'
+        Invoke-Logged 'git' @('-C',$second,'config','--replace-all','remote.origin.url',$ssh) $fixture $gitLog
+        $secondLock = Join-Path $second '.git/index.lock'
+        Write-Utf8 $secondLock 'busy'
+        Assert-Throws { & $init @importArgs } 'Locks in the last repository block the entire import.' 'Finish the Git operation'
+        Remove-Item -LiteralPath $secondLock
+        $preview = @(& $init @importArgs -WhatIf -InstallDocumentation)
+        Assert-True ($preview.Count -eq 2 -and $preview[0] -match 'apps/catalog-api' -and $preview[1] -match 'apps/search-ui') 'Preview shows both inferred destinations.'
+        Assert-True ((Test-AppRepository $first) -and (Test-AppRepository $second) -and -not (Test-Path $catalog)) 'Preflight leaves all sources in place.'
+        Assert-True ([IO.File]::ReadAllText($config) -ceq $original -and -not (Test-Path $editor)) 'Preview and validation failures leave configuration untouched.'
+
+        # A destination can become occupied after validation but before the last move.
+        . $lockHelper
+        . (Join-Path (Split-Path -Parent $init) 'CheckoutMove.ps1')
+        . (Join-Path (Split-Path -Parent $init) 'ImportCheckouts.ps1')
+        Assert-True ((Get-RepositoryId 'https://team@dev.azure.com/team/project/_git/Shared%20Tools' $first) -ceq 'shared-tools') 'Standard Azure clone URLs support encoded names.'
+        Assert-True ((Get-RepositoryId 'ssh://git@host:2222/team/123_api.git' $first) -ceq 'app-123-api') 'A numeric repository name gets a valid ID.'
+        Assert-Throws { Get-RepositoryId 'https://host/project?token=private' $first } 'The preview cannot expose query parameters.' 'credentials'
+        Assert-Throws { Get-RepositoryId '../local.git' $first } 'Moving would break relative origins.' 'absolute'
+        $candidate = Read-JsonFile $config
+        $plan = @(Get-CheckoutImportPlan $batchRoot $candidate $list)
+        [void][IO.Directory]::CreateDirectory($catalog)
+        $occupied = Join-Path $search 'keep.txt'
+        Write-Utf8 $occupied 'work'
+        Assert-Throws { Import-Checkouts $batchRoot $candidate $plan $original -NonInteractive } 'A late conflict rolls back earlier moves.' 'absent or empty'
+        Assert-True ($plan[0].HadPlaceholder -and (Test-AppRepository $first) -and @(Get-ChildItem $catalog -Force).Count -eq 0) 'Rollback restores both the source and the empty placeholder.'
+        Assert-True ([IO.File]::ReadAllText($config) -ceq $original -and (Test-Path $occupied)) 'Rollback preserves the original manifest and unrelated files.'
+        Remove-Item -LiteralPath $occupied
+        Assert-Throws { Import-Checkouts $batchRoot $candidate $plan 'previous version' -NonInteractive } 'Concurrent changes to workspace.json abort the import.' 'changed during import'
+        Assert-True ((Test-AppRepository $first) -and (Test-AppRepository $second) -and [IO.File]::ReadAllText($config) -ceq $original) 'A manifest conflict restores every checkout.'
+
+        & $init @importArgs -InstallDocumentation | Out-Null
+        $updated = Read-JsonFile $config
+        $apps = @(Get-Applications $batchRoot)
+        Assert-True ($updated.openspec.storeId -eq 'keep-this' -and $apps.Count -eq 3) 'Import merges the manifest and preserves workspace settings.'
+        Assert-True ($apps[0].enabled -and $apps[0].remote -ceq $https -and $apps[0].owner -eq 'team') 'A matching placeholder is enabled with its metadata intact.'
+        Assert-True ($apps[2].id -ceq 'search-ui' -and $apps[2].enabled -and $apps[2].remote -ceq $ssh) 'An SSH origin supplies the new application ID and exact remote.'
+        Assert-True ((Test-AppRepository $catalog) -and (Test-AppRepository $search) -and -not (Test-Path $first) -and -not (Test-Path $second)) 'Both listed checkouts move into the workspace.'
+        Assert-True ((& git -C $catalog branch --show-current) -eq 'local-branch' -and (Test-Path (Join-Path $catalog 'untracked.txt'))) 'Import preserves the local branch and files.'
+        Assert-True (-not (Test-Path (Join-Path $batchRoot 'apps/unrelated')) -and (Test-Path (Join-Path $search 'docs/README.md'))) 'Only imported apps receive setup.'
+        Assert-True ((Read-JsonFile $editor).folders.Count -eq 4) 'The generated workspace includes all registered applications.'
+        Write-JsonFile $list @("$catalog/", $search)
+        & $init @importArgs | Out-Null
+        Assert-True (@(Get-Applications $batchRoot).Count -eq 3) 'Already placed checkouts can be registered again without duplicates.'
+        $extra = Join-Path $fixture 'local apps/extra'
+        Invoke-Logged 'git' @('clone','--',$remote,$extra) $fixture $gitLog
+        Write-Utf8 $list '[{"path":"extra","id":"custom-name"}]'
+        & $init @importArgs | Out-Null
+        Assert-True (Test-AppRepository (Join-Path $batchRoot 'apps/custom-name')) 'A single checkout can override the inferred ID.'
+
+        Write-JsonFile $config @{version=2;applications=@()}
+        Write-Utf8 $list '["../other folder"]'
+        $single = Join-Path $fixture 'other folder'
+        Invoke-Logged 'git' @('clone','--',$remote,$single) $fixture $gitLog
+        Invoke-Logged 'git' @('-C',$single,'remote','set-url','origin','git@host:Orders.git') $fixture $gitLog
+        Write-Utf8 (Join-Path $batchRoot 'tools/Install-AgentSkills.ps1') 'param($Application,$WorkspaceRoot) Write-Output "skills for $Application"'
+        $result = @(& $init @importArgs -InstallDocumentation -InstallSkills)
+        Assert-True ((Get-Applications $batchRoot).id -ceq 'orders' -and $result -contains 'skills for orders') 'One path initializes an empty manifest and forwards optional skills setup.'
+    }
 
     # Stand-ins record the exact maintenance sequence without external tools.
     $maintain = Join-Path $source 'tools/Update-Knowledge.ps1'

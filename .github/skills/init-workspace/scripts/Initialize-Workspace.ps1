@@ -7,90 +7,56 @@ param(
     [switch]$InstallSkills,
     [ValidateNotNullOrEmpty()][string]$ExistingPath,
     [string]$WorkspaceRoot = ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../../..'))),
-    [switch]$NonInteractive
+    [switch]$NonInteractive,
+    [ValidateNotNullOrEmpty()][string]$ImportFile
 )
 . (Join-Path $WorkspaceRoot 'tools/Common.ps1')
-$all = @(Get-Applications $WorkspaceRoot)
-$selected = @(Get-Applications $WorkspaceRoot $Application)
+$import = $PSBoundParameters.ContainsKey('ImportFile')
+$move = $PSBoundParameters.ContainsKey('ExistingPath')
+if ($import -and ($move -or $PSBoundParameters.ContainsKey('Application') -or $PrepareOnly)) {
+    throw 'Use -ImportFile without -Application, -ExistingPath or -PrepareOnly.'
+}
+$originalJson = [IO.File]::ReadAllText((Join-Path $WorkspaceRoot 'workspace.json'))
+$manifest = $originalJson | ConvertFrom-Json
+$all = @(Get-Applications $WorkspaceRoot -Manifest $manifest)
 $logRoot = Join-Path $WorkspaceRoot '.artifacts/setup'
-if ($PSBoundParameters.ContainsKey('ExistingPath')) {
-    if ($PrepareOnly -or $Application.Count -ne 1 -or -not $selected[0].enabled) {
-        throw 'Moving a checkout requires one enabled -Application and cannot use -PrepareOnly.'
-    }
+if ($move -or $import) {
     . (Join-Path $PSScriptRoot 'CheckoutLock.ps1')
-    $app = $selected[0]
-    :checkoutMove while ($true) {
-        $destination = Resolve-LocalPath $WorkspaceRoot $app.path
-        $source = (Get-Item -LiteralPath $ExistingPath -Force).FullName
-        $separator = [IO.Path]::DirectorySeparatorChar
-        $appsRoot = (Resolve-LocalPath $WorkspaceRoot 'apps') + $separator
-        if ($destination.StartsWith($source + $separator, [StringComparison]::OrdinalIgnoreCase) -or
-            $source.StartsWith($appsRoot, [StringComparison]::OrdinalIgnoreCase)) {
-            throw 'Choose a separate checkout outside the workspace applications.'
+    . (Join-Path $PSScriptRoot 'CheckoutMove.ps1')
+}
+if ($import) {
+    . (Join-Path $PSScriptRoot 'ImportCheckouts.ps1')
+    $plan = @(Get-CheckoutImportPlan $WorkspaceRoot $manifest $ImportFile)
+    $all = @(Get-Applications $WorkspaceRoot -Manifest $manifest)
+    $selected = @($plan | ForEach-Object { $_.App })
+    foreach ($entry in $plan) {
+        if (-not $entry.InPlace) {
+            Move-Checkout $WorkspaceRoot $entry.App $entry.Source -NonInteractive:$NonInteractive -CheckOnly
         }
-        if ((Test-Path -LiteralPath $destination) -and
-            (-not (Test-Path -LiteralPath $destination -PathType Container) -or
-             @(Get-ChildItem -LiteralPath $destination -Force).Count)) {
-            throw "Destination must be absent or empty: $destination"
-        }
-        $gitDir = Resolve-LocalPath $source '.git'
-        if (-not (Test-AppRepository $source) -or -not (Test-Path -LiteralPath $gitDir -PathType Container) -or
-            ((Get-Item -LiteralPath $source -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-            throw 'Expected an independent checkout with a local .git directory. Linked worktrees are unsupported.'
-        }
-        $origin = & git -C $source config --get remote.origin.url
-        if ($LASTEXITCODE -ne 0 -or $origin -cne $app.remote) {
-            throw 'The checkout origin must match the configured remote exactly.'
-        }
-        $worktrees = @(& git -C $source worktree list --porcelain | Where-Object { $_ -like 'worktree *' })
-        if ($LASTEXITCODE -ne 0 -or $worktrees.Count -ne 1) { throw 'Cannot move a repository with linked worktrees.' }
-        & git -C $source config --get core.worktree | Out-Null
-        if ($LASTEXITCODE -ne 1) { throw 'Cannot move a repository with a separate working tree.' }
-        $locks = @(Get-ChildItem -LiteralPath $gitDir -File -Filter '*.lock' -Force)
-        $refs = Join-Path $gitDir 'refs'
-        if (Test-Path -LiteralPath $refs) { $locks += @(Get-ChildItem -LiteralPath $refs -File -Filter '*.lock' -Recurse -Force) }
-        if ($locks.Count) {
-            Request-CheckoutLockRetry -Problem "Files are locked by Git at '$($locks[0].FullName)'. Finish the Git operation before retrying." -NonInteractive:$NonInteractive
-            continue checkoutMove
-        }
-        $vs = Resolve-LocalPath $source '.vs'
-        if (Test-Path -LiteralPath $vs -PathType Container) {
-            foreach ($file in Get-RepositoryFiles $vs) {
-                try { [IO.File]::Open($file.FullName, 'Open', 'Read', 'None').Dispose() }
-                catch {
-                    $problem = "Files may be locked or inaccessible. Could not open '$($file.FullName)'. $($_.Exception.Message)"
-                    Request-CheckoutLockRetry -Problem $problem -File $file.FullName -NonInteractive:$NonInteractive
-                    continue checkoutMove
-                }
-            }
-        }
-        if (-not $PSCmdlet.ShouldProcess($source, "Move the entire checkout to $destination")) { return }
-        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $destination))
-        $placeholder = Test-Path -LiteralPath $destination -PathType Container
-        # Rename on the same filesystem only. Never copy/delete or reset source files.
-        if ($placeholder) { [IO.Directory]::Delete($destination, $false) }
-        try { [IO.Directory]::Move($source, $destination) }
-        catch {
-            if ($placeholder -and -not (Test-Path -LiteralPath $destination)) {
-                [void][IO.Directory]::CreateDirectory($destination)
-            }
-            $cause = $_.Exception.GetBaseException()
-            # Windows access denied, sharing violations and lock violations can indicate a busy checkout.
-            if ($cause.HResult -in @(0x80070005, 0x80070020, 0x80070021)) {
-                $problem = "The checkout at '$source' may be locked or inaccessible. $($cause.Message)"
-                Request-CheckoutLockRetry -Problem $problem -NonInteractive:$NonInteractive
-                continue checkoutMove
-            }
-            throw "Move failed. Close tools using the checkout and verify that the source and destination are on the same volume. $($cause.Message)"
-        }
-        Write-Output "$($app.id): moved $source to $destination"
-        break
+        Write-Output "$($entry.App.id): $($entry.Source) -> $($entry.App.path) ($($entry.App.remote))"
     }
-} elseif (-not $PSCmdlet.ShouldProcess($WorkspaceRoot, 'Initialize workspace')) { return }
-foreach ($app in $all) { [void][IO.Directory]::CreateDirectory((Resolve-LocalPath $WorkspaceRoot $app.path)) }
+    if (-not $PSCmdlet.ShouldProcess($WorkspaceRoot, "Import $($plan.Count) checkouts and update workspace.json")) { return }
+    Import-Checkouts $WorkspaceRoot $manifest $plan $originalJson -NonInteractive:$NonInteractive
+} else {
+    $selected = @(Get-Applications $WorkspaceRoot $Application -Manifest $manifest)
+    if ($move) {
+        if ($PrepareOnly -or $Application.Count -ne 1 -or -not $selected[0].enabled) {
+            throw 'Moving a checkout requires one enabled -Application and cannot use -PrepareOnly.'
+        }
+        $app = $selected[0]
+        $source = Resolve-CheckoutPath $ExistingPath
+        $destination = Resolve-LocalPath $WorkspaceRoot $app.path
+        Move-Checkout $WorkspaceRoot $app $source -NonInteractive:$NonInteractive -CheckOnly
+        if (-not $PSCmdlet.ShouldProcess($source, "Move the entire checkout to $destination")) { return }
+        [void](Move-Checkout $WorkspaceRoot $app $source -NonInteractive:$NonInteractive)
+        Write-Output "$($app.id): moved $source to $destination"
+    } elseif (-not $PSCmdlet.ShouldProcess($WorkspaceRoot, 'Initialize workspace')) { return }
+    foreach ($app in $all) { [void][IO.Directory]::CreateDirectory((Resolve-LocalPath $WorkspaceRoot $app.path)) }
+}
 foreach ($app in $selected) {
     $repo = Resolve-LocalPath $WorkspaceRoot $app.path
     if (-not (Test-AppRepository $repo)) {
+        if ($import) { throw "Imported checkout is unavailable: $repo" }
         if ($PrepareOnly -or -not $app.enabled) { Write-Output "$($app.id): prepared, not cloned."; continue }
         if (@(Get-ChildItem -LiteralPath $repo -Force).Count) { throw "Nonempty directory without independent Git repository: $repo" }
         Invoke-Logged 'git' @('clone','--',$app.remote,$repo) $WorkspaceRoot (Join-Path $logRoot "$($app.id)-clone.log")

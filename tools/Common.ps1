@@ -28,8 +28,9 @@ function Resolve-LocalPath([string]$Base, [string]$Relative) {
     }
     return $full
 }
-function Get-Applications([string]$Root, [string[]]$Names = @()) {
-    $manifest = Read-JsonFile (Join-Path $Root 'workspace.json')
+function Get-Applications(
+    [string]$Root, [string[]]$Names = @(), $Manifest = (Read-JsonFile (Join-Path $Root 'workspace.json'))
+) {
     if ($manifest.version -ne 2) { throw 'workspace.json version 2 required.' }
     $ids = @{}
     foreach ($app in $manifest.applications) {

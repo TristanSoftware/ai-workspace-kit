@@ -33,15 +33,14 @@ the example directories and populate the VS Code workspace.
 & ./.github/skills/init-workspace/scripts/Initialize-Workspace.ps1 -PrepareOnly
 ```
 
-To adopt the kit, clone it into your team's environment and edit
-[workspace.json](workspace.json) in that copy. Replace the sample entries with
-your repository IDs, paths and Git remote URLs, then enable the checkouts you
-want to use. Start with one application using the [setup workflow](#setup).
+To adopt the kit, clone it into your team's environment. On a machine with
+existing checkouts, [import a list of folders](#import-existing-checkouts).
+For a fresh start, [configure the repositories to clone](#start-from-scratch-or-add-one-application).
 
 | Workflow | When to use it | Entry point |
 | --- | --- | --- |
 | [Coding](#coding) | Everyday questions, changes and reviews | Read relevant modules and look up existing indexes |
-| [Setup](#setup) | First checkout or adding one application | `Initialize-Workspace.ps1` |
+| [Setup](#setup) | Import local checkouts, start from scratch or add one application | `Initialize-Workspace.ps1` |
 | [Maintenance](#maintenance) | Explicit index refresh, locally or in a CI job | `tools/Update-Knowledge.ps1` |
 
 Run example commands in PowerShell from the workspace root.
@@ -74,6 +73,42 @@ the code. See [application layout](docs/structure.md) and
 
 ## Setup
 
+### Import existing checkouts
+
+Copy [apps.example.json](apps.example.json) to `apps.local.json` and list the
+Git checkout folders. Git ignores `*.local.json` in this workspace. Use absolute
+paths or paths relative to the JSON file.
+
+```json
+[
+  "C:/Dev/backend",
+  "../my-web-checkout"
+]
+```
+
+Close Visual Studio and stop tools using these folders. **Import moves each
+checkout into `apps/<id>`** on the same volume. Preview the source, destination
+and remote first. Remove `-WhatIf` to apply the plan.
+
+```powershell
+& ./.github/skills/init-workspace/scripts/Initialize-Workspace.ps1 -ImportFile ./apps.local.json -WhatIf
+```
+
+Each checkout needs one local Git `origin` URL. Setup uses its last segment as the ID.
+For example, `git@host:team/Catalog.API.git` becomes `catalog-api`, even when
+the folder is named `backend`. Supply an explicit ID to resolve a name collision
+by replacing a path with `{ "path": "C:/Dev/backend", "id": "store-api" }`.
+Use origins without credentials, query strings or fragments.
+
+Setup checks the entire list before moving anything. It adds or enables the
+listed applications in [workspace.json](workspace.json), replaces matching
+disabled sample remotes and updates the VS Code workspace. A different real
+remote under the same ID blocks the import. Other applications stay unchanged.
+Checkouts already in their target folders can be registered in place.
+After moving, use the registered IDs for future setup commands.
+
+### Start from scratch or add one application
+
 All sample remotes in [workspace.json](workspace.json) start disabled. Set
 the URL and enable the desired application. To add another one, register a
 unique ID, `apps/<id>` path, remote and enabled flag in the same manifest.
@@ -93,6 +128,8 @@ to move the directory, including its branch, staged, untracked and ignored files
 ```powershell
 & ./.github/skills/init-workspace/scripts/Initialize-Workspace.ps1 -Application catalog-api -ExistingPath 'C:\Dev\catalog-api' -WhatIf
 ```
+
+### Move checks and optional setup
 
 If a file blocks the move, choose **Retry**, **Stop process**, or **Cancel**.
 Setup asks for confirmation with the process name and PID before stopping a
