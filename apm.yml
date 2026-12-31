@@ -1,0 +1,8 @@
+name: ai-workspace-coding
+version: 1.0.0
+description: Shared coding skills and instructions for AI Workspace Kit applications.
+includes: auto
+dependencies:
+  apm:
+    - ./.github/skills/code-context
+    - ./.github/skills/cross-app-change

@@ -80,9 +80,10 @@ to make a checkout movable. A move alone leaves repository contents intact.
 ## Optional templates and skills
 
 `-InstallDocumentation` adds only missing template files. If APM is installed,
-add `-InstallSkills` to deploy the coding skills to the application
-repositories. Otherwise, run `tools/Install-AgentSkills.ps1` later. Manage installed
-copies through the APM manifest and lockfile. Edit the shared source directly.
+add `-InstallSkills` to deploy the shared coding skills and instructions to the
+application repositories. Otherwise, run `tools/Install-AgentSkills.ps1` later.
+Manage installed copies through the APM manifest and lockfile. Edit the shared
+source directly.
 
 Return a brief summary and list any entries that still need configuration.
 Stop after setup. Run maintenance only when separately requested.

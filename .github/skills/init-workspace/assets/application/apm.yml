@@ -4,5 +4,5 @@ targets:
   - copilot
 dependencies:
   apm:
-    - ../../.github/skills/code-context
-    - ../../.github/skills/cross-app-change
+    - git: https://github.com/TristanSoftware/workspace-poc.git
+      ref: coding-v1.0.0
