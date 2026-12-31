@@ -197,7 +197,7 @@ try {
     Assert-True ($codingTasks.Count -eq 2 -and @($codingTasks | Where-Object { $_.args[2] -notlike '*/tools/Find-*' }).Count -eq 0) 'Coding tasks are lookups only.'
     $apm = [IO.File]::ReadAllText((Join-Path $app1 'apm.yml'))
     $dependency = @($apm -split '\r?\n' | Where-Object { $_ -match '^    - ' })
-    Assert-True ($dependency.Count -eq 1 -and $dependency[0] -ceq '    - git: https://github.com/TristanSoftware/workspace-poc.git') 'Application manifests use one Git-hosted coding package.'
+    Assert-True ($dependency.Count -eq 1 -and $dependency[0] -ceq '    - git: https://github.com/TristanSoftware/ai-workspace-kit.git') 'Application manifests use one Git-hosted coding package.'
     $package = [IO.File]::ReadAllText((Join-Path $source 'apm.yml')) -split '\r?\n'
     $version = ($package | Where-Object { $_ -match '^version: ' }) -replace '^version: ', ''
     Assert-True ($version -match '^[0-9]+\.[0-9]+\.[0-9]+$' -and ($apm -split '\r?\n') -ccontains "      ref: coding-v$version") 'Application manifests pin the shared package release.'

@@ -4,5 +4,5 @@ targets:
   - copilot
 dependencies:
   apm:
-    - git: https://github.com/TristanSoftware/workspace-poc.git
+    - git: https://github.com/TristanSoftware/ai-workspace-kit.git
       ref: coding-v1.0.0
