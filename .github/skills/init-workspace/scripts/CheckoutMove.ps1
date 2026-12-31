@@ -9,10 +9,19 @@ function Resolve-CheckoutPath([string]$Path) {
 }
 
 function Get-CheckoutGitLayout([string]$Source, [switch]$AllowLinkedWorktree) {
+    if ((Get-Item -LiteralPath $Source -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw "The checkout path '$Source' is a filesystem reparse point. For a symbolic link or junction, use its target directory."
+    }
+
     $gitDir = Resolve-LocalPath $Source '.git'
-    if (-not (Test-AppRepository $Source) -or
-        ((Get-Item -LiteralPath $Source -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-        throw "Expected a Git checkout root at '$Source'."
+    $PSNativeCommandUseErrorActionPreference = $false
+    if (-not (Test-AppRepository $Source)) {
+        $ErrorActionPreference = 'Continue'
+        $details = @(& git -C $Source rev-parse --show-toplevel 2>&1)
+        if ($LASTEXITCODE -ne 0) {
+            throw "Could not read the Git working tree at '$Source'. $($details -join ' ')"
+        }
+        throw "Expected a Git checkout root with a .git entry at '$Source'. Git reports '$($details -join ' ')' as the root."
     }
     if (Test-Path -LiteralPath $gitDir -PathType Container) {
         return [pscustomobject]@{ GitDirectory=$gitDir; WorktreeCommonDirectory='' }
@@ -21,7 +30,6 @@ function Get-CheckoutGitLayout([string]$Source, [switch]$AllowLinkedWorktree) {
         throw "Expected an independent checkout at '$Source'. Use -ImportFile for linked worktrees."
     }
 
-    $PSNativeCommandUseErrorActionPreference = $false
     $paths = @(& git -C $Source rev-parse --absolute-git-dir --git-common-dir)
     if ($LASTEXITCODE -ne 0 -or $paths.Count -ne 2) {
         throw "Could not resolve Git directories for '$Source'."

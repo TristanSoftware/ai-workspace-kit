@@ -237,6 +237,15 @@ try {
         Assert-Throws { & $init @importArgs -PrepareOnly } 'An import cannot prepare only.' 'without'
         Assert-Throws { & $init @importArgs -Application unrelated } 'An import selects its own applications.' 'without'
         Assert-Throws { & $init @importArgs -ExistingPath $first } 'An import cannot take a second source.' 'without'
+        $subfolder = Join-Path $first 'src'
+        [void][IO.Directory]::CreateDirectory($subfolder)
+        $toplevel = [regex]::Escape((& git -C $first rev-parse --show-toplevel))
+        Write-Utf8 $list (ConvertTo-Json -InputObject @($subfolder))
+        Assert-Throws { & $init @importArgs -WhatIf } 'A subfolder error identifies the checkout root.' "Git reports '$toplevel' as the root"
+        $invalid = Join-Path $fixture 'checkout with missing Git directory'
+        Write-Utf8 (Join-Path $invalid '.git') 'gitdir: ../missing-git-dir'
+        Write-Utf8 $list (ConvertTo-Json -InputObject @($invalid))
+        Assert-Throws { & $init @importArgs -WhatIf } 'A broken worktree pointer surfaces the native Git error.' 'not a git repository'
         Write-Utf8 $list '[{"path":"renamed checkout","id":"unrelated"}]'
         Assert-Throws { & $init @importArgs } 'An existing remote cannot be overwritten.' 'different remote'
         Write-Utf8 $list '[{"path":"renamed checkout","id":"../escape"}]'
