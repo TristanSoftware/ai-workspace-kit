@@ -7,9 +7,9 @@ source directories. Organize documentation by business domain.
 apps/catalog-api/
 ├── Catalog.Api.sln                  # Existing solution
 ├── src/ … tests/ …                  # Existing source and tests
-├── .github/copilot-instructions.md
-├── .github/skills/                  # Installed by APM and reviewed with the change
-├── AGENTS.md, apm.yml, apm.lock.yaml
+├── .github/instructions/           # Shared coding instructions deployed by APM
+├── .github/skills/                  # Coding skills deployed by APM
+├── apm.yml, apm.lock.yaml
 ├── docs/
 │   ├── README.md                    # Index, setup, tests and owners
 │   ├── analysis.json                # Engines and projects to analyze

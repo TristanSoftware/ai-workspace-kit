@@ -146,7 +146,8 @@ The [setup skill](.github/skills/init-workspace/SKILL.md) lists the checks and
 limitations. Add `-InstallDocumentation` to copy missing templates. It does
 not generate documentation or run extractors. Add `-InstallSkills` if
 [Microsoft APM](docs/ai/copilot.md) is available and the application has
-a reviewed `apm.yml`. Each repository receives the two coding skills.
+a reviewed `apm.yml`. Each repository receives the shared coding instructions
+and the two coding skills.
 
 ## Maintenance
 

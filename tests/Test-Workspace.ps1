@@ -182,9 +182,12 @@ try {
     Assert-True (([IO.File]::ReadAllText($appDoc)) -match '# app1') 'Application template is rendered.'
     Write-Utf8 $appDoc "Keep team documentation`n"
     Invoke-Logged 'git' @('-C',$app1,'checkout','-b','test-keep-branch') $fixture $gitLog
+    $appInstructions = Join-Path $app1 '.github/copilot-instructions.md'
+    Write-Utf8 $appInstructions "Keep application-specific guidance`n"
     $before = Get-RepositoryState $app1
     & $init -WorkspaceRoot $root -InstallDocumentation | Out-Null
     Assert-True (([IO.File]::ReadAllText($appDoc)) -eq "Keep team documentation`n") 'Existing documentation is preserved.'
+    Assert-True (([IO.File]::ReadAllText($appInstructions)) -eq "Keep application-specific guidance`n") 'Existing instructions are preserved.'
     Assert-True ((Get-RepositoryState $app1).revision -eq $before.revision) 'Repeated init does not change HEAD.'
     $branch = & git -C $app1 branch --show-current
     Assert-True ($branch -eq 'test-keep-branch') 'Repeated init preserves branch.'
@@ -193,7 +196,13 @@ try {
     $codingTasks = @($vscode.tasks.tasks | Where-Object label -like 'Coding*')
     Assert-True ($codingTasks.Count -eq 2 -and @($codingTasks | Where-Object { $_.args[2] -notlike '*/tools/Find-*' }).Count -eq 0) 'Coding tasks are lookups only.'
     $apm = [IO.File]::ReadAllText((Join-Path $app1 'apm.yml'))
-    Assert-True ($apm -match 'code-context' -and $apm -match 'cross-app-change' -and $apm -notmatch 'analyze-application|extract-database|init-workspace') 'Application manifests ship only coding skills.'
+    $dependency = @($apm -split '\r?\n' | Where-Object { $_ -match '^    - ' })
+    Assert-True ($dependency.Count -eq 1 -and $dependency[0] -ceq '    - git: https://github.com/TristanSoftware/ai-workspace-kit.git') 'Application manifests use one Git-hosted coding package.'
+    $package = [IO.File]::ReadAllText((Join-Path $source 'apm.yml')) -split '\r?\n'
+    $version = ($package | Where-Object { $_ -match '^version: ' }) -replace '^version: ', ''
+    Assert-True ($version -match '^[0-9]+\.[0-9]+\.[0-9]+$' -and ($apm -split '\r?\n') -ccontains "      ref: coding-v$version") 'Application manifests pin the shared package release.'
+    $skills = @($package | Where-Object { $_ -match '^    - ' })
+    Assert-True (($skills -join ',') -ceq '    - ./.github/skills/code-context,    - ./.github/skills/cross-app-change') 'The shared package ships only the coding skills.'
     foreach ($skill in @('code-context','cross-app-change')) {
         $guide = [IO.File]::ReadAllText((Join-Path $source ".github/skills/$skill/SKILL.md"))
         Assert-True ($guide -notmatch '(Analyze-|Export-|Initialize-|Install-|Update-)[A-Za-z]+\.ps1' -and $guide -match 'Find-ApplicationContext.ps1') "Only query commands in $skill."
@@ -400,9 +409,9 @@ model {
 '@
     $bridge = 'docs/ai/vs2022-bridge.md'
     Assert-True (([IO.File]::ReadAllText((Join-Path $app1 $bridge))) -ceq ([IO.File]::ReadAllText((Join-Path $root $bridge)))) 'The application receives the shared VS 2022 guide.'
-    $instructions = [IO.File]::ReadAllText((Join-Path $app1 '.github/copilot-instructions.md'))
-    Assert-True ($instructions.Contains("(../$bridge)")) 'The Copilot instructions link to the installed guide.'
-    Assert-True (([IO.File]::ReadAllText((Join-Path $app1 'AGENTS.md'))).Contains($bridge)) 'The agent instructions reference the installed guide.'
+    Assert-True (-not (Test-Path (Join-Path $app2 '.github/copilot-instructions.md')) -and -not (Test-Path (Join-Path $app2 'AGENTS.md'))) 'Documentation setup leaves shared instructions to APM.'
+    $instructions = [IO.File]::ReadAllText((Join-Path $source '.apm/instructions/workspace-coding.instructions.md'))
+    Assert-True ($instructions.Contains($bridge) -and $instructions.Contains('docs/architecture/model.c4')) 'Shared instructions reference the compatibility guide and consumer model.'
     Assert-True (Test-Path (Join-Path $app1 'apm.yml')) 'APM manifest is installed without invoking APM.'
     $run = Join-Path $root '.artifacts/apps/app1/dotnet/fixture'
     Write-JsonFile (Join-Path $run 'report.json') @{status='partial';revision=$before.revision;dirty=$true;createdUtc='2026-01-01T00:00:00Z';coverage=@();errors=@('Fixture partial')}
