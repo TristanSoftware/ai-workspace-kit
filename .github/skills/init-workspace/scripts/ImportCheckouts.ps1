@@ -39,6 +39,7 @@ function Get-CheckoutImportPlan([string]$WorkspaceRoot, $Manifest, [string]$Impo
             throw 'Each entry must be a checkout path or an object with a path and optional id.'
         }
         $source = Resolve-CheckoutPath ([IO.Path]::Combine($file.DirectoryName, $path))
+        $gitLayout = Get-CheckoutGitLayout $source -AllowLinkedWorktree
         $origin = Get-CheckoutOrigin $source -ForImport
         $id = Get-Field $entry 'id' (Get-RepositoryId $origin $source)
         if ($id -isnot [string] -or $id -cnotmatch '^[a-z][a-z0-9-]*\z') {
@@ -67,7 +68,7 @@ function Get-CheckoutImportPlan([string]$WorkspaceRoot, $Manifest, [string]$Impo
         }
         $destination = Resolve-LocalPath $WorkspaceRoot $app.path
         [pscustomobject]@{
-            App=$app; Source=$source; Destination=$destination
+            App=$app; Source=$source; Destination=$destination; GitLayout=$gitLayout
             InPlace=($source -ceq $destination); HadPlaceholder=$false
         }
     }
@@ -81,7 +82,7 @@ function Import-Checkouts([string]$WorkspaceRoot, $Manifest, $Plan, [string]$Ori
         Write-JsonFile $temp $Manifest
         foreach ($entry in $Plan) {
             if ($entry.InPlace) { continue }
-            $entry.HadPlaceholder = Move-Checkout $WorkspaceRoot $entry.App $entry.Source -NonInteractive:$NonInteractive
+            $entry.HadPlaceholder = Move-Checkout $WorkspaceRoot $entry.App $entry.Source -NonInteractive:$NonInteractive -ExpectedGitLayout $entry.GitLayout
             $moved.Push($entry)
         }
         if ([IO.File]::ReadAllText($target) -cne $OriginalJson) {
@@ -89,10 +90,10 @@ function Import-Checkouts([string]$WorkspaceRoot, $Manifest, $Plan, [string]$Ori
         }
         [IO.File]::Replace($temp, $target, [NullString]::Value)
     } catch {
-        # Reverse completed renames if a later move or the manifest replacement fails.
+        # Reverse completed moves if a later move or the manifest replacement fails.
         foreach ($entry in $moved) {
             try {
-                [IO.Directory]::Move($entry.Destination, $entry.Source)
+                Move-CheckoutDirectory $entry.Destination $entry.Source $entry.GitLayout
                 if ($entry.HadPlaceholder) { [void][IO.Directory]::CreateDirectory($entry.Destination) }
             } catch {
                 Write-Warning "Could not restore '$($entry.Source)' from '$($entry.Destination)'. $($_.Exception.Message)"

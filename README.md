@@ -94,6 +94,11 @@ and remote first. Remove `-WhatIf` to apply the plan.
 & ./.github/skills/init-workspace/scripts/Initialize-Workspace.ps1 -ImportFile ./apps.local.json -WhatIf
 ```
 
+The list can include standalone checkouts and linked Git worktrees. Import uses
+`git worktree move` for linked worktrees, preserving the branch, index, local
+files and shared repository. Git applies its move restrictions, including
+worktree locks and submodules.
+
 Each checkout needs one local Git `origin` URL. Setup uses its last segment as the ID.
 For example, `git@host:team/Catalog.API.git` becomes `catalog-api`, even when
 the folder is named `backend`. Supply an explicit ID to resolve a name collision
@@ -121,7 +126,7 @@ templates and instructions. Omit `-Application` for the whole workspace.
 & ./.github/skills/init-workspace/scripts/Initialize-Workspace.ps1 -Application catalog-api -InstallDocumentation
 ```
 
-**Existing checkout.** Close Visual Studio and stop tools working in the
+**Existing standalone checkout.** Close Visual Studio and stop tools working in the
 directory. Preview the move from the workspace root, then remove `-WhatIf`
 to move the directory, including its branch, staged, untracked and ignored files.
 

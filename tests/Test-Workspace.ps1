@@ -257,9 +257,30 @@ try {
         Write-Utf8 $secondLock 'busy'
         Assert-Throws { & $init @importArgs } 'Locks in the last repository block the entire import.' 'Finish the Git operation'
         Remove-Item -LiteralPath $secondLock
+
+        $worktreeMain = Join-Path $fixture 'main checkout'
+        $linkedImport = Join-Path $fixture 'feature worktree'
+        $feature = Join-Path $batchRoot 'apps/feature-api'
+        Invoke-Logged 'git' @('clone','--',$remote,$worktreeMain) $fixture $gitLog
+        Invoke-Logged 'git' @('-C',$worktreeMain,'worktree','add','-b','linked-branch',$linkedImport) $fixture $gitLog
+        Write-Utf8 (Join-Path $linkedImport 'README.md') 'staged feature'
+        Invoke-Logged 'git' @('-C',$linkedImport,'add','README.md') $fixture $gitLog
+        Write-Utf8 (Join-Path $linkedImport 'README.md') 'unstaged feature'
+        Write-Utf8 (Join-Path $linkedImport 'local.txt') 'untracked feature'
+        Write-Utf8 (Join-Path $linkedImport 'bin/private.txt') 'ignored feature'
+        $featureStatus = (& git -C $linkedImport status --porcelain --ignored) -join "`n"
+        Write-JsonFile $list @('renamed checkout', @{path=$linkedImport;id='feature-api'}, $second)
+        Invoke-Logged 'git' @('-C',$worktreeMain,'worktree','lock',$linkedImport) $fixture $gitLog
+        Assert-Throws { & $init @importArgs -WhatIf } 'A locked linked worktree blocks the preview.' 'Linked worktree.*locked'
+        Invoke-Logged 'git' @('-C',$worktreeMain,'worktree','unlock',$linkedImport) $fixture $gitLog
+        $linkedGitDir = & git -C $linkedImport rev-parse --absolute-git-dir
+        $linkedIndexLock = Join-Path $linkedGitDir 'index.lock'
+        Write-Utf8 $linkedIndexLock 'busy'
+        Assert-Throws { & $init @importArgs } 'The linked worktree index lock blocks the entire import.' 'Finish the Git operation'
+        Remove-Item -LiteralPath $linkedIndexLock
         $preview = @(& $init @importArgs -WhatIf -InstallDocumentation)
-        Assert-True ($preview.Count -eq 2 -and $preview[0] -match 'apps/catalog-api' -and $preview[1] -match 'apps/search-ui') 'Preview shows both inferred destinations.'
-        Assert-True ((Test-AppRepository $first) -and (Test-AppRepository $second) -and -not (Test-Path $catalog)) 'Preflight leaves all sources in place.'
+        Assert-True ($preview.Count -eq 3 -and $preview[0] -match 'apps/catalog-api' -and $preview[1] -match 'apps/feature-api' -and $preview[2] -match 'apps/search-ui') 'Preview shows all mixed import destinations.'
+        Assert-True ((Test-AppRepository $first) -and (Test-AppRepository $second) -and (Test-AppRepository $linkedImport) -and -not (Test-Path $catalog) -and -not (Test-Path $feature)) 'Preflight leaves all sources in place.'
         Assert-True ([IO.File]::ReadAllText($config) -ceq $original -and -not (Test-Path $editor)) 'Preview and validation failures leave configuration untouched.'
 
         # A destination can become occupied after validation but before the last move.
@@ -273,28 +294,42 @@ try {
         $candidate = Read-JsonFile $config
         $plan = @(Get-CheckoutImportPlan $batchRoot $candidate $list)
         [void][IO.Directory]::CreateDirectory($catalog)
+        [void][IO.Directory]::CreateDirectory($feature)
         $occupied = Join-Path $search 'keep.txt'
         Write-Utf8 $occupied 'work'
         Assert-Throws { Import-Checkouts $batchRoot $candidate $plan $original -NonInteractive } 'A late conflict rolls back earlier moves.' 'absent or empty'
         Assert-True ($plan[0].HadPlaceholder -and (Test-AppRepository $first) -and @(Get-ChildItem $catalog -Force).Count -eq 0) 'Rollback restores both the source and the empty placeholder.'
+        Assert-True ($plan[1].HadPlaceholder -and @(Get-ChildItem $feature -Force).Count -eq 0 -and (Test-AppRepository $linkedImport)) 'Rollback restores the linked worktree and its empty placeholder.'
+        Assert-True (((& git -C $linkedImport status --porcelain --ignored) -join "`n") -ceq $featureStatus -and
+            (& git -C $linkedImport show ':README.md') -ceq 'staged feature') 'Rollback preserves the linked index and local changes.'
+        $originalTop = & git -C $linkedImport rev-parse --show-toplevel
+        Assert-True ((& git -C $worktreeMain worktree list --porcelain) -ccontains "worktree $originalTop") 'Git registers the restored worktree at the source.'
         Assert-True ([IO.File]::ReadAllText($config) -ceq $original -and (Test-Path $occupied)) 'Rollback preserves the original manifest and unrelated files.'
         Remove-Item -LiteralPath $occupied
         Assert-Throws { Import-Checkouts $batchRoot $candidate $plan 'previous version' -NonInteractive } 'Concurrent changes to workspace.json abort the import.' 'changed during import'
-        Assert-True ((Test-AppRepository $first) -and (Test-AppRepository $second) -and [IO.File]::ReadAllText($config) -ceq $original) 'A manifest conflict restores every checkout.'
+        Assert-True ((Test-AppRepository $first) -and (Test-AppRepository $second) -and (Test-AppRepository $linkedImport) -and [IO.File]::ReadAllText($config) -ceq $original) 'A manifest conflict restores every checkout.'
 
         & $init @importArgs -InstallDocumentation | Out-Null
         $updated = Read-JsonFile $config
         $apps = @(Get-Applications $batchRoot)
-        Assert-True ($updated.openspec.storeId -eq 'keep-this' -and $apps.Count -eq 3) 'Import merges the manifest and preserves workspace settings.'
+        Assert-True ($updated.openspec.storeId -eq 'keep-this' -and $apps.Count -eq 4) 'Import merges the manifest and preserves workspace settings.'
         Assert-True ($apps[0].enabled -and $apps[0].remote -ceq $https -and $apps[0].owner -eq 'team') 'A matching placeholder is enabled with its metadata intact.'
-        Assert-True ($apps[2].id -ceq 'search-ui' -and $apps[2].enabled -and $apps[2].remote -ceq $ssh) 'An SSH origin supplies the new application ID and exact remote.'
+        Assert-True ($apps[3].id -ceq 'search-ui' -and $apps[3].enabled -and $apps[3].remote -ceq $ssh) 'An SSH origin supplies the new application ID and exact remote.'
         Assert-True ((Test-AppRepository $catalog) -and (Test-AppRepository $search) -and -not (Test-Path $first) -and -not (Test-Path $second)) 'Both listed checkouts move into the workspace.'
         Assert-True ((& git -C $catalog branch --show-current) -eq 'local-branch' -and (Test-Path (Join-Path $catalog 'untracked.txt'))) 'Import preserves the local branch and files.'
+        Assert-True ((Test-AppRepository $feature) -and (Test-AppRepository $worktreeMain) -and -not (Test-Path $linkedImport)) 'Only the linked worktree moves.'
+        Assert-True ((& git -C $feature branch --show-current) -ceq 'linked-branch' -and
+            (& git -C $feature show ':README.md') -ceq 'staged feature' -and
+            [IO.File]::ReadAllText((Join-Path $feature 'README.md')) -ceq 'unstaged feature' -and
+            [IO.File]::ReadAllText((Join-Path $feature 'local.txt')) -ceq 'untracked feature' -and
+            [IO.File]::ReadAllText((Join-Path $feature 'bin/private.txt')) -ceq 'ignored feature') 'Import preserves the linked branch, index and local files.'
+        $featureTop = & git -C $feature rev-parse --show-toplevel
+        Assert-True ((& git -C $worktreeMain worktree list --porcelain) -ccontains "worktree $featureTop") 'Git registers the imported worktree at the destination.'
         Assert-True (-not (Test-Path (Join-Path $batchRoot 'apps/unrelated')) -and (Test-Path (Join-Path $search 'docs/README.md'))) 'Only imported apps receive setup.'
-        Assert-True ((Read-JsonFile $editor).folders.Count -eq 4) 'The generated workspace includes all registered applications.'
-        Write-JsonFile $list @("$catalog/", $search)
+        Assert-True ((Read-JsonFile $editor).folders.Count -eq 5) 'The generated workspace includes all registered applications.'
+        Write-JsonFile $list @("$catalog/", @{path=$feature;id='feature-api'}, $search)
         & $init @importArgs | Out-Null
-        Assert-True (@(Get-Applications $batchRoot).Count -eq 3) 'Already placed checkouts can be registered again without duplicates.'
+        Assert-True (@(Get-Applications $batchRoot).Count -eq 4) 'Already placed checkouts can be registered again without duplicates.'
         $extra = Join-Path $fixture 'local apps/extra'
         Invoke-Logged 'git' @('clone','--',$remote,$extra) $fixture $gitLog
         Write-Utf8 $list '[{"path":"extra","id":"custom-name"}]'

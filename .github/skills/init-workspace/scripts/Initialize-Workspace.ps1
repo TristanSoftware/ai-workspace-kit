@@ -31,7 +31,7 @@ if ($import) {
     $selected = @($plan | ForEach-Object { $_.App })
     foreach ($entry in $plan) {
         if (-not $entry.InPlace) {
-            Move-Checkout $WorkspaceRoot $entry.App $entry.Source -NonInteractive:$NonInteractive -CheckOnly
+            Move-Checkout $WorkspaceRoot $entry.App $entry.Source -NonInteractive:$NonInteractive -CheckOnly -ExpectedGitLayout $entry.GitLayout
         }
         Write-Output "$($entry.App.id): $($entry.Source) -> $($entry.App.path) ($($entry.App.remote))"
     }

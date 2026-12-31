@@ -40,6 +40,11 @@ replaced. Checkouts already at their destination stay there. Only listed
 checkouts receive optional setup. Omit `-Application`, `-ExistingPath` and
 `-PrepareOnly` when importing.
 
+The list can mix standalone checkouts and linked Git worktrees. Import moves
+linked worktrees with Git so their branch, index, local files and shared
+repository are preserved. Git applies its move restrictions, including
+worktree locks and submodules.
+
 ## Clone configured applications
 
 Check the application ID, URL and enabled flag in `workspace.json`.
@@ -56,7 +61,8 @@ runs `git pull` or `git commit`.
 
 ## Reuse a local checkout
 
-For one application already registered and enabled, use a matching `origin`.
+For one application already registered and enabled, use a standalone checkout
+with a matching `origin`. Use `-ImportFile` for linked worktrees.
 
 ```powershell
 & ./.github/skills/init-workspace/scripts/Initialize-Workspace.ps1 -Application catalog-api -ExistingPath 'C:\Dev\catalog-api' -WhatIf
@@ -64,10 +70,10 @@ For one application already registered and enabled, use a matching `origin`.
 
 ## Checks for all moves
 
-Use independent Git directories, no linked worktrees and empty or absent
-destinations on the same volume. Setup checks Git lock files and tries to open
-local `.vs` files exclusively. These checks cannot detect every process or
-unsaved editor buffer.
+Use empty or absent destinations on the same volume. Keep the main checkout
+in place while it has linked worktrees. Setup checks Git lock files and tries
+to open local `.vs` files exclusively. These checks cannot detect every
+process or unsaved editor buffer.
 Resolve busy files at their source. Never delete locks, stash, clean or reset
 to make a checkout movable. A move alone leaves repository contents intact.
 
